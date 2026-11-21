@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Smart Home | Intelligent Security</title>
+
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+
+    <!-- CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+<div class="dashboard">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+
+        <div class="logo">
+            <div class="logo-icon">
+                <i class="bi bi-house-heart-fill"></i>
+            </div>
+            <div>
+                <h2>SMART<span>HOME</span></h2>
+                <small>INTELLIGENT SYSTEM</small>
+            </div>
+        </div>
+
+        <div class="menu-title">MENU PRINCIPAL</div>
+
+        <nav>
+    <a href="#" class="nav-link active">
+        <i class="bi bi-grid-1x2-fill"></i>
+        Dashboard
+    </a>
+
+    <a href="#" class="nav-link">
+        <i class="bi bi-door-open"></i>
+        Rooms
+    </a>
+
+    <a href="#" class="nav-link">
+        <i class="bi bi-camera-video"></i>
+        Sensors
+    </a>
+
+    <a href="#" class="nav-link">
+        <i class="bi bi-clock-history"></i>
+        Activity History
+    </a>
+</nav>
+          
+
+        <div class="sidebar-bottom">
+            <div class="system-card">
+                <div class="system-icon">
+                    <i class="bi bi-shield-check"></i>
+                </div>
+                <h4>System Status</h4>
+                <p>All systems operational</p>
+                <div class="online-indicator">
+                    <span></span> System Online
+                </div>
+            </div>
+
+            <div class="profile">
+                <div class="profile-avatar">SH</div>
+                <div>
+                    {% if logged_in %}
+                        <h4>{{ session_user_name }}</h4>
+                          <small>Home Owner</small>
+                     {% else %}
+                    <h4>Guest</h4>
+                      <small>Visitor</small>
+                   {% endif %}
+                </div>
+                <i class="bi bi-three-dots"></i>
+            </div>
+        </div>
+
+    </aside>
+
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content">
+
+        <!-- HEADER -->
+        <header class="topbar">
+
+            <div>
+                <p class="welcome">WELCOME BACK</p>
+                <h1>Smart Home Dashboard <span>✦</span></h1>
+                <p class="subtitle">Monitor and manage your home security in real time.</p>
+            </div>
+
+            <div class="header-right">
+                <div class="date-box">
+                    <i class="bi bi-calendar3"></i>
+                    <span id="current-date">Today</span>
+                </div>
+
+                <div class="notification">
+                    <i class="bi bi-bell"></i>
+                    <span class="notification-dot"></span>
+                </div>
+            </div>
+
+        </header>
+       
+        {% if logged_in %}
+
+    <h2>{{ house.name }}</h2>
+
+    <div class="rooms-container">
+
+        {% for room in rooms %}
+
+            <div class="room-card">
+                <h3>{{ room.name }}</h3>
+                <p>{{ room.room_type }}</p>
+            </div>
+
+        {% else %}
+
+            <p>No rooms configured yet.</p>
+
+        {% endfor %}
+
+    </div>
+
+{% else %}
+
+    <h2>Welcome to Smart Home</h2>
+    <p>Create an account to configure your smart home.</p>
+
+{% endif %}
+
+    {% if not logged_in %}
+
+    <a href="{{ url_for('register') }}">Create Account</a>
+    <a href="{{ url_for('login') }}">Sign In</a>
+
+{% else %}
+
+    <a href="{{ url_for('logout') }}">Logout</a>
+
+{% endif %}
+
+
+
+        
+        <!-- FOOTER -->
+        <footer>
+            <p>SMART HOME © 2026 — Intelligent Home Surveillance System</p>
+            <span>Designed for a safer home <i class="bi bi-shield-check"></i></span>
+        </footer>
+
+    </main>
+</div>
+
+
+
+
+
+<!-- JAVASCRIPT -->
+<script src="{{ url_for('static', filename='script.js') }}"></script>
+
+
+
+
+</body>
+</html>
