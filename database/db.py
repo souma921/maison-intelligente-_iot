@@ -65,7 +65,8 @@ def init_db():
             );
 
 
- CREATE TABLE IF NOT EXISTS actuators (
+
+CREATE TABLE IF NOT EXISTS actuators (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     room_id INTEGER NOT NULL,
     name TEXT NOT NULL,
@@ -76,6 +77,7 @@ def init_db():
     FOREIGN KEY (room_id) REFERENCES rooms(id)
         ON DELETE CASCADE
 );
+
 
 
             CREATE TABLE IF NOT EXISTS measurements (

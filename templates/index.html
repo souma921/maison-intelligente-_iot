@@ -1,86 +1,94 @@
+
 <!DOCTYPE html>
 <html lang="fr">
+
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, i
+    nitial-scale=1.0">
 
-    <title>Smart Home | Intelligent Security</title>
+    <title>Smart Home | Dashboard</title>
 
-    <!-- Bootstrap Icons -->
-    <link rel="stylesheet"
-    href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-
-    <!-- CSS -->
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/icone.png') }}">
+
+
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+          rel="stylesheet">
+
+    <link rel="stylesheet"
+          href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 </head>
 
 <body>
 
-<div class="dashboard">
+<div class="app-container">
 
     <!-- SIDEBAR -->
     <aside class="sidebar">
 
         <div class="logo">
-            <div class="logo-icon">
-                <i class="bi bi-house-heart-fill"></i>
-            </div>
-            <div>
-                <h2>SMART<span>HOME</span></h2>
-                <small>INTELLIGENT SYSTEM</small>
-            </div>
+            <i class="fa-solid fa-house-signal"></i>
+            <span>Smart<span class="logo-highlight">Home</span></span>
         </div>
 
-        <div class="menu-title">MENU PRINCIPAL</div>
+        <div class="sidebar-label">MENU PRINCIPAL</div>
 
-        <nav>
-    <a href="#" class="nav-link active">
-        <i class="bi bi-grid-1x2-fill"></i>
-        Dashboard
-    </a>
+        <nav class="sidebar-nav">
 
-    <a href="#" class="nav-link">
-        <i class="bi bi-door-open"></i>
-        Rooms
-    </a>
+            <a href="#dashboard" class="nav-link active">
+                <i class="fa-solid fa-chart-pie"></i>
+                <span>Dashboard</span>
+            </a>
 
-    <a href="#" class="nav-link">
-        <i class="bi bi-camera-video"></i>
-        Sensors
-    </a>
+            <a href="#rooms" class="nav-link">
+                <i class="fa-solid fa-door-open"></i>
+                <span>Rooms</span>
+            </a>
 
-    <a href="#" class="nav-link">
-        <i class="bi bi-clock-history"></i>
-        Activity History
-    </a>
-</nav>
-          
+            <a href="#sensors" class="nav-link">
+                <i class="fa-solid fa-temperature-half"></i>
+                <span>Sensors</span>
+            </a>
+
+            <a href="#climate" class="nav-link">
+                <i class="fa-solid fa-sliders"></i>
+                <span>Control</span>
+            </a>
+
+            <a href="#devices" class="nav-link">
+                <i class="fa-solid fa-microchip"></i>
+                <span>Connected Devices</span>
+            </a>
+
+            <a href="#activity" class="nav-link">
+                <i class="fa-solid fa-clock-rotate-left"></i>
+                <span>Activity History</span>
+            </a>
+
+        </nav>
 
         <div class="sidebar-bottom">
-            <div class="system-card">
-                <div class="system-icon">
-                    <i class="bi bi-shield-check"></i>
-                </div>
-                <h4>System Status</h4>
-                <p>All systems operational</p>
-                <div class="online-indicator">
-                    <span></span> System Online
-                </div>
-            </div>
 
-            <div class="profile">
-                <div class="profile-avatar">SH</div>
-                <div>
-                    {% if logged_in %}
-                        <h4>{{ session_user_name }}</h4>
-                          <small>Home Owner</small>
-                     {% else %}
-                    <h4>Guest</h4>
-                      <small>Visitor</small>
-                   {% endif %}
-                </div>
-                <i class="bi bi-three-dots"></i>
-            </div>
+            {% if logged_in %}
+
+            <a href="{{ url_for('logout') }}" class="logout-link">
+                <i class="fa-solid fa-right-from-bracket"></i>
+                <span>Logout</span>
+            </a>
+
+            {% else %}
+
+            <a href="{{ url_for('login') }}" class="logout-link">
+                <i class="fa-solid fa-right-to-bracket"></i>
+                <span>Login</span>
+            </a>
+
+            {% endif %}
+
         </div>
 
     </aside>
@@ -89,89 +97,711 @@
     <!-- MAIN CONTENT -->
     <main class="main-content">
 
-        <!-- HEADER -->
+        <!-- TOPBAR -->
         <header class="topbar">
 
             <div>
-                <p class="welcome">WELCOME BACK</p>
-                <h1>Smart Home Dashboard <span>✦</span></h1>
-                <p class="subtitle">Monitor and manage your home security in real time.</p>
+                <p class="topbar-subtitle">SMART HOME MANAGEMENT</p>
+                <h1>Dashboard</h1>
             </div>
 
-            <div class="header-right">
-                <div class="date-box">
-                    <i class="bi bi-calendar3"></i>
-                    <span id="current-date">Today</span>
+            <div class="topbar-right">
+
+                <div class="date-display">
+                    <i class="fa-regular fa-calendar"></i>
+                    <span id="current-date"></span>
                 </div>
 
-                <div class="notification">
-                    <i class="bi bi-bell"></i>
-                    <span class="notification-dot"></span>
+                {% if logged_in %}
+
+                <div class="user-profile">
+
+                    <div class="user-avatar">
+                        <i class="fa-solid fa-user"></i>
+                    </div>
+
+                    <span>{{ session_user_name }}</span>
+
                 </div>
+
+                {% endif %}
+
             </div>
 
         </header>
-       
-        {% if logged_in %}
 
-    <h2>{{ house.name }}</h2>
 
-    <div class="rooms-container">
+        {% if not logged_in %}
 
-        {% for room in rooms %}
+        <!-- GUEST VIEW -->
+        <section class="welcome-section" id="dashboard">
 
-            <div class="room-card">
-                <h3>{{ room.name }}</h3>
-                <p>{{ room.room_type }}</p>
+            <div class="welcome-content">
+
+                <span class="welcome-tag">
+                    <i class="fa-solid fa-house-signal"></i>
+                    SMART HOME SYSTEM
+                </span>
+
+                <h2>
+                    Welcome to your<br>
+                    <span>Smart Home</span>
+                </h2>
+
+                <p>
+                    Monitor your home, manage connected devices
+                    and control your environment from one dashboard.
+                </p>
+
+                <div class="welcome-actions">
+
+                    <a href="{{ url_for('login') }}" class="primary-btn">
+                        <i class="fa-solid fa-right-to-bracket"></i>
+                        Login
+                    </a>
+
+                    <a href="{{ url_for('register') }}" class="secondary-btn">
+                        Create Account
+                    </a>
+
+                </div>
+
             </div>
+
+            <div class="welcome-icon">
+                <i class="fa-solid fa-house-chimney-window"></i>
+            </div>
+
+        </section>
 
         {% else %}
 
-            <p>No rooms configured yet.</p>
 
-        {% endfor %}
+        <!-- DASHBOARD -->
+        <section id="dashboard">
 
-    </div>
+            <div class="section-heading">
 
-{% else %}
+                <div>
+                    <h2>Overview</h2>
+                    <p>Here's what's happening in your smart home.</p>
+                </div>
 
-    <h2>Welcome to Smart Home</h2>
-    <p>Create an account to configure your smart home.</p>
+                <div class="system-status">
 
-{% endif %}
+                    <span class="status-dot"></span>
 
-    {% if not logged_in %}
+                    {% if online_devices > 0 %}
+                        System Active
+                    {% else %}
+                        No connected devices
+                    {% endif %}
 
-    <a href="{{ url_for('register') }}">Create Account</a>
-    <a href="{{ url_for('login') }}">Sign In</a>
+                </div>
 
-{% else %}
-
-    <a href="{{ url_for('logout') }}">Logout</a>
-
-{% endif %}
+            </div>
 
 
+            <!-- HOUSE INFORMATION -->
+            {% if house %}
 
-        
+            <div class="house-info-card">
+
+                <div class="house-info-icon">
+                    <i class="fa-solid fa-house"></i>
+                </div>
+
+                <div>
+                    <span class="card-label">YOUR HOME</span>
+                    <h3>{{ house.name }}</h3>
+                    <p>{{ house.home_type }}</p>
+                </div>
+
+            </div>
+
+            {% else %}
+
+            <div class="empty-state">
+
+                <i class="fa-solid fa-house-circle-exclamation"></i>
+
+                <h3>No home configured</h3>
+
+                <p>
+                    Configure your home to start managing your smart devices.
+                </p>
+
+                <a href="{{ url_for('configure_house') }}" class="primary-btn">
+                    Configure my home
+                </a>
+
+            </div>
+
+            {% endif %}
+
+
+            <!-- STATISTICS -->
+            <div class="stats-grid">
+
+                <div class="stat-card">
+
+                    <div class="stat-icon purple">
+                        <i class="fa-solid fa-door-open"></i>
+                    </div>
+
+                    <div>
+                        <p>Total Rooms</p>
+                        <h3>{{ rooms|length }}</h3>
+                    </div>
+
+                </div>
+
+
+                <div class="stat-card">
+
+                    <div class="stat-icon cyan">
+                        <i class="fa-solid fa-satellite-dish"></i>
+                    </div>
+
+                    <div>
+                        <p>Total Sensors</p>
+                        <h3>{{ sensor_count }}</h3>
+                    </div>
+
+                </div>
+
+
+                <div class="stat-card">
+
+                    <div class="stat-icon green">
+                        <i class="fa-solid fa-wifi"></i>
+                    </div>
+
+                    <div>
+                        <p>Online Devices</p>
+                        <h3>{{ online_devices }}</h3>
+                    </div>
+
+                </div>
+
+
+                <div class="stat-card">
+
+                    <div class="stat-icon orange">
+                        <i class="fa-solid fa-microchip"></i>
+                    </div>
+
+                    <div>
+                        <p>Total Devices</p>
+                        <h3>{{ devices|length }}</h3>
+                    </div>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- ROOMS -->
+        <section id="rooms" class="content-section">
+
+            <div class="section-heading">
+
+                <div>
+                    <h2>My Rooms</h2>
+                    <p>Monitor the different rooms in your home.</p>
+                </div>
+
+            </div>
+
+            {% if rooms %}
+
+            <div class="rooms-grid">
+
+                {% for room in rooms %}
+
+                <div class="room-card">
+
+                    <div class="room-card-header">
+
+                        <div class="room-icon">
+                            <i class="fa-solid fa-door-open"></i>
+                        </div>
+
+                        <span class="room-number">
+                            ROOM {{ loop.index }}
+                        </span>
+
+                    </div>
+
+                    <h3>{{ room.name }}</h3>
+
+                    <p class="room-type">
+                        {{ room.room_type or 'General room' }}
+                    </p>
+
+                    <div class="room-footer">
+
+                        <span>
+                            <i class="fa-solid fa-satellite-dish"></i>
+                            {{ room.sensors|length }} Sensors
+                        </span>
+
+                    </div>
+
+                </div>
+
+                {% endfor %}
+
+            </div>
+
+            {% else %}
+
+            <div class="empty-state">
+
+                <i class="fa-solid fa-door-closed"></i>
+
+                <h3>No rooms found</h3>
+
+                <p>
+                    Your rooms will appear here after configuring your home.
+                </p>
+
+            </div>
+
+            {% endif %}
+
+        </section>
+
+
+        <!-- SENSORS -->
+        <section id="sensors" class="content-section">
+
+            <div class="section-heading">
+
+                <div>
+                    <h2>Sensor Monitoring</h2>
+                    <p>Latest measurements collected by your sensors.</p>
+                </div>
+
+            </div>
+
+            {% set namespace_data = namespace(has_sensors=false) %}
+
+            <div class="sensors-grid">
+
+                {% for room in rooms %}
+
+                    {% for sensor in room.sensors %}
+
+                        {% set namespace_data.has_sensors = true %}
+
+                        <div class="sensor-card">
+
+                            <div class="sensor-card-top">
+
+                                <div class="sensor-icon">
+
+                                    {% if sensor.sensor_type == 'temperature' %}
+                                        <i class="fa-solid fa-temperature-half"></i>
+
+                                    {% elif sensor.sensor_type == 'humidity' %}
+                                        <i class="fa-solid fa-droplet"></i>
+
+                                    {% elif sensor.sensor_type == 'motion' %}
+                                        <i class="fa-solid fa-person-walking"></i>
+
+                                    {% elif sensor.sensor_type == 'gas' %}
+                                        <i class="fa-solid fa-fire"></i>
+
+                                    {% else %}
+                                        <i class="fa-solid fa-wave-square"></i>
+                                    {% endif %}
+
+                                </div>
+
+                                <span class="sensor-room">
+                                    {{ room.name }}
+                                </span>
+
+                            </div>
+
+                            <h3>{{ sensor.name }}</h3>
+
+                            <p class="sensor-type">
+                                {{ sensor.sensor_type|capitalize }}
+                            </p>
+
+
+                            <!-- SENSOR READING -->
+                            <div class="sensor-reading">
+
+                                {% if sensor.latest_measurement %}
+
+                                    <strong>
+                                        {{ sensor.latest_measurement.value }}
+                                    </strong>
+
+                                    <span>
+
+                                        {% if sensor.sensor_type == 'temperature' %}
+                                            °C
+
+                                        {% elif sensor.sensor_type == 'humidity' %}
+                                            %
+
+                                        {% elif sensor.sensor_type == 'gas' %}
+                                            ppm
+
+                                        {% endif %}
+
+                                    </span>
+
+                                {% else %}
+
+                                    <strong>--</strong>
+                                    <span>No data</span>
+
+                                {% endif %}
+
+                            </div>
+
+
+                            <!-- SENSOR FOOTER -->
+                            <div class="sensor-footer">
+
+                                {% if sensor.latest_measurement %}
+
+                                    <span>
+                                        Last update:
+                                        {{ sensor.latest_measurement.recorded_at }}
+                                    </span>
+
+                                {% else %}
+
+                                    <span>No measurement available</span>
+
+                                {% endif %}
+
+                            </div>
+
+                        </div>
+
+                    {% endfor %}
+
+                {% endfor %}
+
+            </div>
+
+
+            {% if not namespace_data.has_sensors %}
+
+            <div class="empty-state">
+
+                <i class="fa-solid fa-satellite-dish"></i>
+
+                <h3>No sensors available</h3>
+
+                <p>
+                    Add sensors to your rooms to see their measurements.
+                </p>
+
+            </div>
+
+            {% endif %}
+
+        </section>
+
+
+        <!-- CLIMATE CONTROL -->
+        <section id="climate" class="content-section">
+
+            <div class="section-heading">
+
+                <div>
+                    <h2>Climate Control</h2>
+                    <p>Manage and control your smart home actuators.</p>
+                </div>
+
+            </div>
+
+
+            {% if actuators %}
+
+            <div class="actuators-grid">
+
+                {% for actuator in actuators %}
+
+                <div class="actuator-card">
+
+                    <div class="actuator-header">
+
+                        <div class="actuator-icon">
+
+                            {% if actuator.actuator_type|lower == 'light' %}
+                                <i class="fa-solid fa-lightbulb"></i>
+
+                            {% elif actuator.actuator_type|lower == 'door' %}
+                                <i class="fa-solid fa-door-open"></i>
+
+                            {% else %}
+                                <i class="fa-solid fa-fan"></i>
+                            {% endif %}
+
+                        </div>
+
+                        <span class="actuator-label">
+                            ACTUATOR
+                        </span>
+
+                    </div>
+
+
+                    <h3>{{ actuator.name }}</h3>
+
+                    <p class="actuator-type">
+                        {{ actuator.actuator_type or 'Smart device' }}
+                    </p>
+
+
+                    <form method="POST"
+                          action="{{ url_for('control_actuator', actuator_id=actuator.id) }}"
+                          class="actuator-form">
+
+
+                        <!-- ONLY CLIMATE DEVICES HAVE TEMPERATURE AND MODE -->
+
+                        {% if actuator.actuator_type|lower not in ['light', 'door'] %}
+
+                            <label for="temperature-{{ actuator.id }}">
+                                Target temperature (°C)
+                            </label>
+
+                            <input
+                                type="number"
+                                id="temperature-{{ actuator.id }}"
+                                name="target_temperature"
+                                min="16"
+                                max="30"
+                                step="0.5"
+                                value="{{ actuator.target_temperature or 22 }}"
+                            >
+
+
+                            <label for="mode-{{ actuator.id }}">
+                                Mode
+                            </label>
+
+                            <select id="mode-{{ actuator.id }}" name="mode">
+
+                                <option value="auto"
+                                    {% if actuator.mode == 'auto' %}selected{% endif %}>
+                                    Auto
+                                </option>
+
+                                <option value="cooling"
+                                    {% if actuator.mode == 'cooling' %}selected{% endif %}>
+                                    Cooling
+                                </option>
+
+                                <option value="heating"
+                                    {% if actuator.mode == 'heating' %}selected{% endif %}>
+                                    Heating
+                                </option>
+
+                            </select>
+
+                        {% endif %}
+
+
+                        <!-- MANIPULATION BUTTONS -->
+
+                        <div class="actuator-actions">
+
+                            <button
+                                type="submit"
+                                name="action"
+                                value="on"
+                                class="primary-btn">
+
+                                <i class="fa-solid fa-power-off"></i>
+                                Open
+
+                            </button>
+
+
+                            <button
+                                type="submit"
+                                name="action"
+                                value="off"
+                                class="secondary-btn">
+
+                                Close
+
+                            </button>
+
+                        </div>
+
+                    </form>
+
+                </div>
+
+                {% endfor %}
+
+            </div>
+
+            {% else %}
+
+            <div class="empty-state">
+
+                <i class="fa-solid fa-fan"></i>
+
+                <h3>No actuators configured</h3>
+
+                <p>
+                    Your smart home control devices will appear here.
+                </p>
+
+            </div>
+
+            {% endif %}
+
+        </section>
+
+
+        <!-- CONNECTED DEVICES -->
+        <section id="devices" class="content-section">
+
+            <div class="section-heading">
+
+                <div>
+                    <h2>Connected Devices</h2>
+                    <p>All devices registered in your smart home.</p>
+                </div>
+
+            </div>
+
+
+            {% if devices %}
+
+            <div class="devices-grid">
+
+                {% for device in devices %}
+
+                <div class="device-card">
+
+                    <div class="device-icon">
+                        <i class="fa-solid fa-microchip"></i>
+                    </div>
+
+                    <div class="device-info">
+
+                        <h3>{{ device.name }}</h3>
+
+                        <p>
+                            {{ device.device_type or 'Smart device' }}
+                        </p>
+
+                    </div>
+
+
+                    <div class="device-status">
+
+                        <span class="status-dot"></span>
+
+                        <span>
+
+                            {% if device.status == 'online' %}
+                                Online
+                            {% else %}
+                                Offline
+                            {% endif %}
+
+                        </span>
+
+                    </div>
+
+                </div>
+
+                {% endfor %}
+
+            </div>
+
+            {% else %}
+
+            <div class="empty-state">
+
+                <i class="fa-solid fa-microchip"></i>
+
+                <h3>No devices connected</h3>
+
+                <p>
+                    Your registered devices will appear here.
+                </p>
+
+            </div>
+
+            {% endif %}
+
+        </section>
+
+
+        <!-- ACTIVITY HISTORY -->
+        <section id="activity" class="content-section">
+
+            <div class="section-heading">
+
+                <div>
+                    <h2>Activity History</h2>
+                    <p>Recent activity and sensor measurements.</p>
+                </div>
+
+            </div>
+
+
+            <div class="empty-state">
+
+                <i class="fa-solid fa-clock-rotate-left"></i>
+
+                <h3>Activity history</h3>
+
+                <p>
+                    The activity history will display alerts and important
+                    events recorded by your smart home system.
+                </p>
+
+                <span class="coming-soon">
+                    Activity tracking
+                </span>
+
+            </div>
+
+        </section>
+
+
+        {% endif %}
+
+
         <!-- FOOTER -->
-        <footer>
-            <p>SMART HOME © 2026 — Intelligent Home Surveillance System</p>
-            <span>Designed for a safer home <i class="bi bi-shield-check"></i></span>
+        <footer class="main-footer">
+
+            <p>
+                <i class="fa-solid fa-house-signal"></i>
+                SmartHome Dashboard
+            </p>
+
+            <span>Smart living, simplified.</span>
+
         </footer>
 
     </main>
+
 </div>
 
 
-
-
-
-<!-- JAVASCRIPT -->
 <script src="{{ url_for('static', filename='script.js') }}"></script>
-
-
-
 
 </body>
 </html>
+```

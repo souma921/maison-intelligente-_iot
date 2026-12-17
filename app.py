@@ -1,7 +1,7 @@
-
+import os
 from flask import (
     Flask, render_template, request,
-    redirect, url_for, session
+    redirect, url_for, session, flash
 )
 
 from database.db import init_db, get_connection
@@ -10,9 +10,44 @@ from werkzeug.security import (
     generate_password_hash, check_password_hash
 )
 
+import paho.mqtt.publish as publish
+
 
 app = Flask(__name__)
-app.secret_key = "maison-intelligente-secret-key"
+app.secret_key = os.environ.get("FLASK_SECRET_KEY")
+
+
+# ==========================================
+# MQTT CONFIGURATION
+# ==========================================
+
+MQTT_BROKER = "broker.hivemq.com"
+MQTT_PORT = 1883
+DEVICE_ID = "ESP32_HOME_001"
+BASE_TOPIC = f"smarthome/{DEVICE_ID}/"
+
+
+def send_mqtt_command(topic, message):
+    """Envoie une commande MQTT à l'ESP32."""
+    try:
+        publish.single(
+            topic=BASE_TOPIC + topic,
+            payload=str(message),
+            hostname=MQTT_BROKER,
+            port=MQTT_PORT
+        )
+
+        print(f"MQTT envoyé : {topic} -> {message}")
+        return True
+
+    except Exception as e:
+        print("Erreur MQTT :", e)
+        return False
+
+
+# ==========================================
+# DATABASE INITIALIZATION
+# ==========================================
 
 init_db()
 
@@ -21,366 +56,552 @@ init_db()
 # HOME / DASHBOARD
 # ==========================================
 
-@app.route('/')
+@app.route("/")
 def home():
 
-    if 'user_id' not in session:
+    if "user_id" not in session:
         return render_template(
-            'index.html',
+            "index.html",
             logged_in=False,
-            actuators=[],
+            house=None,
             rooms=[],
-            devices=[],
             sensor_count=0,
-            online_devices=0
+            online_devices=0,
+            devices=[],
+            actuators=[],
+            session_user_name=None
         )
 
-    connection = get_connection()
+    conn = get_connection()
+    cursor = conn.cursor()
 
     try:
-        # 1. Get connected user
-        user = connection.execute(
+
+        # USER
+        cursor.execute(
             "SELECT * FROM users WHERE id = ?",
-            (session['user_id'],)
-        ).fetchone()
+            (session["user_id"],)
+        )
 
-        if user is None:
+        user = cursor.fetchone()
+
+        if not user:
             session.clear()
-            return redirect(url_for('login'))
+            return redirect(url_for("login"))
 
-        # 2. Get user's house
-        house = connection.execute(
+        # HOUSE
+        cursor.execute(
             "SELECT * FROM houses WHERE user_id = ?",
-            (session['user_id'],)
-        ).fetchone()
-
-        if house is None:
-            return redirect(url_for('configure_house'))
-
-        # 3. Get rooms
-        rooms_rows = connection.execute(
-            """
-            SELECT *
-            FROM rooms
-            WHERE house_id = ?
-            ORDER BY id
-            """,
-            (house['id'],)
-        ).fetchall()
-
-        rooms = {
-            room['id']: {
-                **dict(room),
-                'sensors': []
-            }
-            for room in rooms_rows
-        }
-
-        # 4. Get sensors and latest measurements
-        sensors_rows = connection.execute(
-            """
-            SELECT
-                s.id AS sensor_id,
-                s.room_id,
-                s.name AS sensor_name,
-                s.sensor_type,
-                s.status AS sensor_status,
-                m.value,
-                m.recorded_at
-
-            FROM sensors s
-
-            JOIN rooms r
-                ON r.id = s.room_id
-
-            LEFT JOIN measurements m
-                ON m.id = (
-                    SELECT id
-                    FROM measurements
-                    WHERE sensor_id = s.id
-                    ORDER BY recorded_at DESC, id DESC
-                    LIMIT 1
-                )
-
-            WHERE r.house_id = ?
-
-            ORDER BY s.id
-            """,
-            (house['id'],)
-        ).fetchall()
-
-        # Associate sensors with their rooms
-        for sensor in sensors_rows:
-
-            room_id = sensor['room_id']
-
-            if room_id in rooms:
-                rooms[room_id]['sensors'].append({
-                    'id': sensor['sensor_id'],
-                    'name': sensor['sensor_name'],
-                    'type': sensor['sensor_type'],
-                    'status': sensor['sensor_status'],
-                    'value': sensor['value'],
-                    'recorded_at': sensor['recorded_at']
-                })
-
-        rooms = list(rooms.values())
-
-        # 5. Get ESP32 devices
-        devices = connection.execute(
-            """
-            SELECT *
-            FROM devices
-            WHERE house_id = ?
-            """,
-            (house['id'],)
-        ).fetchall()
-
-        # 6. Get actuators (Air conditioner, lights...)
-        actuators = connection.execute(
-            """
-            SELECT
-                a.*,
-                r.name AS room_name,
-                r.room_type
-
-            FROM actuators a
-
-            JOIN rooms r
-                ON r.id = a.room_id
-
-            WHERE r.house_id = ?
-
-            ORDER BY a.id
-            """,
-            (house['id'],)
-        ).fetchall()
-
-        # 7. Calculate statistics
-        sensor_count = sum(
-            len(room['sensors'])
-            for room in rooms
+            (session["user_id"],)
         )
 
-        online_devices = sum(
-            1 for device in devices
-            if device['status'] == 'online'
-        )
+        house = cursor.fetchone()
 
-        # 8. Display Dashboard
+        rooms = []
+        devices = []
+        actuators = []
+        sensor_count = 0
+        online_devices = 0
+
+        if house:
+
+            house_id = house["id"]
+
+            # ROOMS
+            cursor.execute("""
+                SELECT *
+                FROM rooms
+                WHERE house_id = ?
+            """, (house_id,))
+
+            rooms = []
+
+            for room in cursor.fetchall():
+                room = dict(room)
+                room["sensors"] = []
+                rooms.append(room)
+
+            # SENSORS COUNT
+            cursor.execute("""
+                SELECT COUNT(*) AS total
+                FROM sensors s
+                JOIN rooms r ON s.room_id = r.id
+                WHERE r.house_id = ?
+            """, (house_id,))
+
+            sensor_count = cursor.fetchone()["total"]
+
+            # DEVICES
+            cursor.execute("""
+                SELECT *
+                FROM devices
+                WHERE house_id = ?
+            """, (house_id,))
+
+            devices = [
+                dict(device)
+                for device in cursor.fetchall()
+            ]
+
+            online_devices = sum(
+                1 for device in devices
+                if device["status"] == "online"
+            )
+
+            # SENSORS AND THEIR LATEST MEASUREMENTS
+            for room in rooms:
+
+                cursor.execute("""
+                    SELECT
+                        s.id AS sensor_id,
+                        s.name,
+                        s.sensor_type,
+                        s.status,
+                        m.value,
+                        m.recorded_at
+
+                    FROM sensors s
+
+                    LEFT JOIN measurements m
+                        ON m.id = (
+                            SELECT m2.id
+                            FROM measurements m2
+                            WHERE m2.sensor_id = s.id
+                            ORDER BY m2.recorded_at DESC, m2.id DESC
+                            LIMIT 1
+                        )
+
+                    WHERE s.room_id = ?
+                    ORDER BY s.id
+                """, (room["id"],))
+
+                room_sensors = []
+
+                for sensor in cursor.fetchall():
+
+                    sensor = dict(sensor)
+
+                    # Compatibility with index.html
+                    sensor["type"] = sensor["sensor_type"]
+
+                    # Get the latest measurement
+                    if sensor["value"] is not None:
+
+                        sensor["latest_measurement"] = {
+                            "value": sensor["value"],
+                            "recorded_at": sensor["recorded_at"]
+                        }
+
+                    else:
+                        sensor["latest_measurement"] = None
+
+                    room_sensors.append(sensor)
+
+                room["sensors"] = room_sensors
+
+            # ACTUATORS
+            cursor.execute("""
+                SELECT
+                    a.*,
+                    r.name AS room_name
+                FROM actuators a
+                JOIN rooms r ON a.room_id = r.id
+                WHERE r.house_id = ?
+                ORDER BY a.id
+            """, (house_id,))
+
+            actuators = [
+                dict(actuator)
+                for actuator in cursor.fetchall()
+            ]
+
         return render_template(
-            'index.html',
+            "index.html",
             logged_in=True,
             house=house,
             rooms=rooms,
-            devices=devices,
-            actuators=actuators,
             sensor_count=sensor_count,
             online_devices=online_devices,
-            session_user_name=user['name']
+            devices=devices,
+            actuators=actuators,
+            session_user_name=user["name"]
         )
 
     finally:
-        connection.close()
+        conn.close()
 
 
 # ==========================================
 # REGISTER
 # ==========================================
 
-@app.route('/register', methods=['GET', 'POST'])
+@app.route("/register", methods=["GET", "POST"])
 def register():
 
-    if request.method == 'POST':
+    if request.method == "POST":
 
-        name = request.form['name'].strip()
-        email = request.form['email'].strip().lower()
-        password = request.form['password']
+        name = request.form.get("name", "").strip()
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
 
-        if not name or not email or len(password) < 8:
-            return render_template(
-                'register.html',
-                error="Complete all fields. Password must have at least 8 characters."
-            )
+        if not name or not email or not password:
+            flash("Veuillez remplir tous les champs.")
+            return redirect(url_for("register"))
 
-        password_hash = generate_password_hash(password)
-        connection = get_connection()
+        conn = get_connection()
 
         try:
-            cursor = connection.execute(
-                """
+
+            cursor = conn.cursor()
+
+            cursor.execute(
+                "SELECT id FROM users WHERE email = ?",
+                (email,)
+            )
+
+            if cursor.fetchone():
+                flash("Cet email existe déjà.")
+                return redirect(url_for("register"))
+
+            password_hash = generate_password_hash(password)
+
+            cursor.execute("""
                 INSERT INTO users (name, email, password_hash)
                 VALUES (?, ?, ?)
-                """,
-                (name, email, password_hash)
-            )
+            """, (name, email, password_hash))
 
-            connection.commit()
+            conn.commit()
 
-            session['user_id'] = cursor.lastrowid
-
-            return redirect(url_for('configure_house'))
-
-        except Exception:
-            return render_template(
-                'register.html',
-                error="This email is already registered."
-            )
+            flash("Compte créé avec succès. Connectez-vous.")
+            return redirect(url_for("login"))
 
         finally:
-            connection.close()
+            conn.close()
 
-    return render_template('register.html')
+    return render_template("register.html")
 
 
 # ==========================================
 # LOGIN
 # ==========================================
 
-@app.route('/login', methods=['GET', 'POST'])
+@app.route("/login", methods=["GET", "POST"])
 def login():
 
-    if request.method == 'POST':
+    if request.method == "POST":
 
-        email = request.form['email'].strip().lower()
-        password = request.form['password']
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
 
-        connection = get_connection()
+        conn = get_connection()
 
         try:
-            user = connection.execute(
+
+            cursor = conn.cursor()
+
+            cursor.execute(
                 "SELECT * FROM users WHERE email = ?",
                 (email,)
-            ).fetchone()
+            )
+
+            user = cursor.fetchone()
+
+            if user and check_password_hash(
+                user["password_hash"], password
+            ):
+
+                session.clear()
+                session["user_id"] = user["id"]
+                session["user_name"] = user["name"]
+
+                return redirect(url_for("home"))
+
+            flash("Email ou mot de passe incorrect.")
 
         finally:
-            connection.close()
+            conn.close()
 
-        if user and check_password_hash(
-            user['password_hash'], password
-        ):
-            session['user_id'] = user['id']
-            return redirect(url_for('home'))
-
-        return render_template(
-            'login.html',
-            error="Incorrect email or password."
-        )
-
-    return render_template('login.html')
+    return render_template("login.html")
 
 
 # ==========================================
-# HOUSE CONFIGURATION
+# CONFIGURE HOUSE
 # ==========================================
 
-@app.route('/configure-house', methods=['GET', 'POST'])
+@app.route("/configure-house", methods=["GET", "POST"])
 def configure_house():
 
-    if 'user_id' not in session:
-        return redirect(url_for('login'))
+    if "user_id" not in session:
+        return redirect(url_for("login"))
 
-    connection = get_connection()
+    if request.method == "POST":
 
-    existing_house = connection.execute(
-        "SELECT id FROM houses WHERE user_id = ?",
-        (session['user_id'],)
-    ).fetchone()
+        house_name = request.form.get(
+            "house_name", ""
+        ).strip()
 
-    if existing_house:
-        connection.close()
-        return redirect(url_for('home'))
+        home_type = request.form.get(
+            "home_type", "house"
+        ).strip()
 
-    if request.method == 'POST':
+        if not house_name:
+            flash("Veuillez saisir le nom de la maison.")
+            return redirect(url_for("configure_house"))
 
-        house_name = request.form['house_name'].strip()
-        home_type = request.form['home_type']
-
-        room_types = {
-            'Bedroom': 'bedrooms',
-            'Kitchen': 'kitchens',
-            'Living Room': 'living_rooms',
-            'Bathroom': 'bathrooms',
-            'Office': 'offices'
-        }
+        conn = get_connection()
 
         try:
-            counts = {
-                room: int(request.form.get(field, 0))
-                for room, field in room_types.items()
-            }
 
-            if not house_name or any(
-                count < 0 or count > 20
-                for count in counts.values()
-            ):
-                raise ValueError
+            cursor = conn.cursor()
 
-        except ValueError:
-            connection.close()
+            cursor.execute("""
+                SELECT id
+                FROM houses
+                WHERE user_id = ?
+            """, (session["user_id"],))
 
-            return render_template(
-                'house.html',
-                error="Please enter valid room numbers (0 to 20)."
-            )
+            existing_house = cursor.fetchone()
 
-        try:
-            cursor = connection.execute(
-                """
-                INSERT INTO houses (user_id, name, home_type)
-                VALUES (?, ?, ?)
-                """,
-                (session['user_id'], house_name, home_type)
-            )
+            if existing_house:
 
-            house_id = cursor.lastrowid
+                cursor.execute("""
+                    UPDATE houses
+                    SET name = ?, home_type = ?
+                    WHERE user_id = ?
+                """, (
+                    house_name,
+                    home_type,
+                    session["user_id"]
+                ))
 
-            for room_type, count in counts.items():
+            else:
 
-                for number in range(1, count + 1):
-
-                    room_name = f"{room_type} {number}"
-
-                    connection.execute(
-                        """
-                        INSERT INTO rooms
-                        (house_id, name, room_type)
-                        VALUES (?, ?, ?)
-                        """,
-                        (house_id, room_name, room_type)
+                cursor.execute("""
+                    INSERT INTO houses (
+                        user_id, name, home_type
                     )
+                    VALUES (?, ?, ?)
+                """, (
+                    session["user_id"],
+                    house_name,
+                    home_type
+                ))
 
-            connection.commit()
+            conn.commit()
 
-        except Exception:
-            connection.rollback()
-            raise
+            flash("Maison configurée avec succès.")
+            return redirect(url_for("home"))
 
         finally:
-            connection.close()
+            conn.close()
 
-        return redirect(url_for('home'))
+    return render_template("house.html")
 
-    connection.close()
 
-    return render_template('house.html')
+# ==========================================
+# CONTROL ACTUATORS
+# ==========================================
+
+
+@app.route(
+    "/control-actuator/<int:actuator_id>",
+    methods=["POST"]
+)
+def control_actuator(actuator_id):
+
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    action = request.form.get("action")
+    mode = request.form.get("mode", "auto")
+
+    if action not in ["on", "off"]:
+        flash("Commande invalide.")
+        return redirect(url_for("home"))
+
+    if mode not in ["cooling", "heating", "auto"]:
+        flash("Mode de fonctionnement invalide.")
+        return redirect(url_for("home"))
+
+    conn = get_connection()
+
+    try:
+        cursor = conn.cursor()
+
+        # Verify actuator ownership
+        cursor.execute("""
+            SELECT a.*, r.house_id
+            FROM actuators a
+            JOIN rooms r ON a.room_id = r.id
+            JOIN houses h ON r.house_id = h.id
+            WHERE a.id = ?
+              AND h.user_id = ?
+        """, (actuator_id, session["user_id"]))
+
+        actuator = cursor.fetchone()
+
+        if not actuator:
+            flash("Actionneur introuvable.")
+            return redirect(url_for("home"))
+
+        actuator_type = actuator["actuator_type"].lower()
+        actuator_name = actuator["name"]
+        status = action
+
+        # ==================================
+        # LIGHT
+        # ==================================
+
+        if "light" in actuator_type:
+
+            # Only the physical living-room light
+            # is connected to the ESP32.
+            if actuator_name != "Main Light":
+                flash(
+                    "Cette lumière n'est pas encore "
+                    "connectée à un contrôleur physique."
+                )
+                return redirect(url_for("home"))
+
+            mqtt_ok = send_mqtt_command(
+                "light",
+                "ON" if status == "on" else "OFF"
+            )
+
+            if not mqtt_ok:
+                flash("Erreur de communication MQTT.")
+                return redirect(url_for("home"))
+
+            cursor.execute("""
+                UPDATE actuators
+                SET status = ?
+                WHERE id = ?
+            """, (status, actuator_id))
+
+        # ==================================
+        # DOOR
+        # ==================================
+
+        elif "door" in actuator_type:
+
+            if actuator_name != "Smart Door":
+                flash("Porte non connectée.")
+                return redirect(url_for("home"))
+
+            mqtt_ok = send_mqtt_command(
+                "door",
+                "OPEN" if status == "on" else "CLOSED"
+            )
+
+            if not mqtt_ok:
+                flash("Erreur de communication MQTT.")
+                return redirect(url_for("home"))
+
+            cursor.execute("""
+                UPDATE actuators
+                SET status = ?
+                WHERE id = ?
+            """, (
+                "open" if status == "on" else "closed",
+                actuator_id
+            ))
+
+        # ==================================
+        # AIR CONDITIONER
+        # ==================================
+
+        elif (
+            "air" in actuator_type
+            or "condition" in actuator_type
+            or "clim" in actuator_type
+        ):
+
+            try:
+                target_temperature = float(
+                    request.form.get("target_temperature", 24)
+                )
+
+                if not 16 <= target_temperature <= 30:
+                    raise ValueError
+
+            except (ValueError, TypeError):
+                flash("Température invalide (16-30 °C).")
+                return redirect(url_for("home"))
+
+            # Send target temperature first
+            if status == "on":
+
+                mqtt_ok = send_mqtt_command(
+                    "temperature",
+                    target_temperature
+                )
+
+                if not mqtt_ok:
+                    flash("Erreur MQTT : température non envoyée.")
+                    return redirect(url_for("home"))
+
+            mqtt_ok = send_mqtt_command(
+                "ac",
+                "ON" if status == "on" else "OFF"
+            )
+
+            if not mqtt_ok:
+                flash("Erreur MQTT : commande AC non envoyée.")
+                return redirect(url_for("home"))
+
+            cursor.execute("""
+                UPDATE actuators
+                SET status = ?,
+                    target_temperature = ?,
+                    mode = ?
+                WHERE id = ?
+            """, (
+                status,
+                target_temperature,
+                mode,
+                actuator_id
+            ))
+
+        else:
+            flash("Type d'actionneur non reconnu.")
+            return redirect(url_for("home"))
+
+        conn.commit()
+
+        flash("Commande MQTT envoyée avec succès.")
+
+        return redirect(url_for("home"))
+
+    except Exception as error:
+        conn.rollback()
+        print("Actuator control error:", error)
+        flash("Une erreur est survenue.")
+
+        return redirect(url_for("home"))
+
+    finally:
+        conn.close()
 
 
 # ==========================================
 # LOGOUT
 # ==========================================
 
-@app.route('/logout')
+@app.route("/logout")
 def logout():
 
     session.clear()
-
-    return redirect(url_for('home'))
+    return redirect(url_for("home"))
 
 
 # ==========================================
 # RUN APPLICATION
 # ==========================================
 
-if __name__ == '__main__':
-    app.run(debug=True)
+if __name__ == "__main__":
+
+    app.run(
+        debug=True,
+        host="0.0.0.0",
+        port=5000
+    )
